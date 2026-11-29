@@ -11,7 +11,7 @@ using Object = UnityEngine.Object;
 namespace FlameBlame.EditorTools
 {
     /// Tools/FlameBlame/Build Fire Chain: makes fire hop curtain -> sofa/armchair -> papers -> rug -> newspapers -> table -> magazines -> shelves,
-    /// and turns the shelf books into their own burnable nodes. Idempotent; positions are derived from the existing furniture.
+    /// with a single magazine pile and a single paper stack; shelf books stay decoration. Idempotent; positions are derived from the existing furniture.
     /// Batch: Unity -batchmode -executeMethod FlameBlame.EditorTools.FireChainBuilder.RunBatch -quit
     public static class FireChainBuilder
     {
@@ -36,17 +36,19 @@ namespace FlameBlame.EditorTools
             var group = new GameObject(GroupName).transform; group.SetParent(zoneRoot, false);
             group.position = Vector3.zero; group.rotation = Quaternion.identity; group.localScale = Vector3.one;
 
-            var paperMat = GameObject.Find("PaperStack_1").GetComponentInChildren<Renderer>().sharedMaterial;
-            float floor = Bounds(GameObject.Find("PaperStack_1")).min.y;
+            var paperMat = GameObject.Find("PaperStack_2").GetComponentInChildren<Renderer>().sharedMaterial;
+            float floor = Bounds(GameObject.Find("PaperStack_2")).min.y;
             var rugMat = RugMaterial();
             var fabric = Profile("Fabric"); var paper = Profile("Paper");
 
             // Bridges: each one sits within spread range of the previous link (see fire chain note in SCALE_NOTES.md).
             Prop(group, "Rug", new Vector3(.15f, floor + .015f, 5.8f), new Vector3(1.5f, .03f, 1.1f), 0, rugMat, fabric, "Килимок", 260);
-            Prop(group, "Magazines_2", new Vector3(1.7f, floor + .04f, 6.6f), new Vector3(.4f, .08f, .3f), 25, paperMat, paper, "Журнали", 70);
-            Prop(group, "Magazines_1", new Vector3(1.7f, floor + .04f, 4.9f), new Vector3(.4f, .08f, .3f), -15, paperMat, paper, "Журнали", 70);
+            // One magazine pile (not two): a single larger hit target at the midpoint of the former two piles.
+            Prop(group, "Magazines", new Vector3(1.7f, floor + .05f, 5.75f), new Vector3(.55f, .1f, .4f), 5, paperMat, paper, "Журнали", 140);
 
-            foreach (string shelf in new[] { "Shelf_1", "Shelf_2" }) Books(group, GameObject.Find(shelf).transform, paper, shelf == "Shelf_1" ? "Books_1" : "Books_2");
+            // Shelf books are plain decoration again: only the shelf itself is flammable.
+            foreach (string shelf in new[] { "Shelf_1", "Shelf_2" }) RestoreBooks(GameObject.Find(shelf).transform);
+            MergePaperStacks();
 
             RegisterMembers(zone);
             EditorSceneManager.MarkSceneDirty(scene); EditorSceneManager.SaveScene(scene); AssetDatabase.SaveAssets();
@@ -115,30 +117,21 @@ namespace FlameBlame.EditorTools
             members.Add(Burnable(go, profile, label, value));
         }
 
-        /// Each shelf's decorative "Book" children (part of a prefab instance, so they can't be moved) are hidden and re-created
-        /// as one burnable group sitting on the shelf, so the shelf and its books are separate fire nodes.
-        static void Books(Transform parent, Transform shelf, FireMaterialProfile paper, string name)
+        static void RestoreBooks(Transform shelf)
         {
-            var sources = new List<Transform>();
-            foreach (var t in shelf.GetComponentsInChildren<Transform>(true)) if (t.name == "Book") sources.Add(t);
-            // Flammable measures its node from bounds that start at the root pivot, so the pivot must sit inside the books.
-            Bounds bounds = new Bounds(sources[0].position, Vector3.zero);
-            foreach (var src in sources) bounds.Encapsulate(new Bounds(src.position, src.lossyScale));
-            var group = new GameObject(name).transform; group.SetParent(parent, false);
-            group.position = bounds.center; group.rotation = Quaternion.identity; group.localScale = Vector3.one;
-            foreach (var src in sources)
-            {
-                var r = src.GetComponent<Renderer>();
-                var book = GameObject.CreatePrimitive(PrimitiveType.Cube); book.name = "Book";
-                Object.DestroyImmediate(book.GetComponent<Collider>());
-                book.transform.SetParent(group, false);
-                book.transform.SetPositionAndRotation(src.position, src.rotation); book.transform.localScale = src.lossyScale;
-                book.GetComponent<Renderer>().sharedMaterial = r.sharedMaterial;
-                src.gameObject.SetActive(false);
-            }
-            var box = group.gameObject.AddComponent<BoxCollider>(); box.center = Vector3.zero; box.size = bounds.size;
-            members.Add(Burnable(group.gameObject, paper, "Книжки", 120));
+            foreach (var t in shelf.GetComponentsInChildren<Transform>(true)) if (t.name == "Book") t.gameObject.SetActive(true);
         }
+
+        /// Keeps a single PaperStack (the middle one of the old fuse) so the stacks stop overlapping each other as hit targets.
+        static void MergePaperStacks()
+        {
+            foreach (string n in new[] { "PaperStack_1", "PaperStack_3" })
+            {
+                var go = GameObject.Find(n);
+                if (go != null) Object.DestroyImmediate(go);
+            }
+        }
+
 
         public static void Shot()
         {

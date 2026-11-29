@@ -1,0 +1,9 @@
+profile | pressure | fresh(s) | after 8s burning(s)
+Fabric | 1,0 | 0,45 | 0,45
+Fabric | 0,6 | 0,78 | 0,78
+Wood | 1,0 | 1,60 | 1,60
+Wood | 0,6 | 2,87 | 2,87
+Paper | 1,0 | 0,22 | 0,22
+Paper | 0,6 | 0,37 | 0,37
+Metal | 1,0 | -1,00 | -1,00
+Metal | 0,6 | -1,00 | -1,00
